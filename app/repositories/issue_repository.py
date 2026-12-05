@@ -1,7 +1,17 @@
 from uuid import UUID
 
-from sqlalchemy import select, update
+
 from sqlalchemy.orm import Session
+from sqlalchemy import (
+    select,
+    update,
+    func,
+    or_,
+    cast,
+    String,
+    asc,
+    desc,
+)
 
 from app.database.models import (
     Issue,
@@ -103,13 +113,82 @@ class IssueRepository:
         return db.get(Issue, issue_id)
 
     @staticmethod
-    def list_by_project(
+    def search_by_project(
         db: Session,
         project_id: UUID,
-    ) -> list[Issue]:
-        statement = (
-            select(Issue)
-            .where(Issue.project_id == project_id)
-            .order_by(Issue.issue_number)
+        search: str | None = None,
+        status_id: UUID | None = None,
+        priority_id: UUID | None = None,
+        issue_type_id: UUID | None = None,
+        assignee_id: UUID | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        sort_by: str = "created_at",
+        sort_order: str = "desc",
+    ) -> tuple[list[Issue], int]:
+
+        statement = select(Issue).where(
+            Issue.project_id == project_id
         )
-        return list(db.scalars(statement).all())
+
+        if status_id:
+            statement = statement.where(
+                Issue.status_id == status_id
+            )
+
+        if priority_id:
+            statement = statement.where(
+                Issue.priority_id == priority_id
+            )
+
+        if issue_type_id:
+            statement = statement.where(
+                Issue.issue_type_id == issue_type_id
+            )
+
+        if assignee_id:
+            statement = statement.where(
+                Issue.assignee_id == assignee_id
+            )
+
+        if search:
+            search_term = f"%{search.strip()}%"
+            statement = statement.where(
+                or_(
+                    Issue.title.ilike(search_term),
+                    cast(Issue.issue_number, String).ilike(search_term),
+                )
+            )
+
+        count_statement = select(func.count()).select_from(
+            statement.order_by(None).subquery()
+        )
+
+        total = db.scalar(count_statement) or 0
+
+        sort_columns = {
+            "created_at": Issue.created_at,
+            "updated_at": Issue.updated_at,
+            "issue_number": Issue.issue_number,
+            "title": Issue.title,
+            "due_date": Issue.due_date,
+        }
+
+        sort_column = sort_columns[sort_by]
+
+        ordering = (
+            desc(sort_column)
+            if sort_order == "desc"
+            else asc(sort_column)
+        )
+
+        statement = (
+            statement
+            .order_by(ordering, Issue.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+
+        issues = list(db.scalars(statement).all())
+
+        return issues, total

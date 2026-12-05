@@ -10,7 +10,7 @@ from app.database.session import engine
 from app.api.auth import router as auth_router
 from app.api.projects import router as projects_router
 from app.api.issues import router as issues_router
-
+from app.api.reference_data import router as reference_data_router
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ app = FastAPI(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(issues_router, prefix="/api/v1")
+app.include_router(reference_data_router, prefix="/api/v1")
 
 @app.get("/")
 def root():
